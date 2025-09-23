@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Juego del Ahorcado</title>
+    <!-- Enlaza el archivo CSS externo -->
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <div class="game-container">
+        <h1 class="game-title">🎯 El Ahorcado</h1>
+        
+        <div class="game-info">
+            <div class="stats">
+                <div class="stat-item errors">
+                    Errores: <span id="errorCount">0</span>/6
+                </div>
+                <div class="stat-item wins">
+                    Ganadas: <span id="winsCount">0</span>
+                </div>
+                <div class="stat-item losses">
+                    Perdidas: <span id="lossesCount">0</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="hangman-container">
+            <div class="hangman-drawing">
+                <svg class="hangman-svg" viewBox="0 0 200 200">
+                    <!-- Horca base -->
+                    <line x1="20" y1="180" x2="80" y2="180" stroke="#8B4513" stroke-width="4"/>
+                    <line x1="40" y1="180" x2="40" y2="20" stroke="#8B4513" stroke-width="4"/>
+                    <line x1="40" y1="20" x2="120" y2="20" stroke="#8B4513" stroke-width="4"/>
+                    <line x1="120" y1="20" x2="120" y2="40" stroke="#8B4513" stroke-width="4"/>
+                    
+                    <!-- Partes del ahorcado (inicialmente ocultas) -->
+                    <!-- 1. Cabeza -->
+                    <circle id="head" cx="120" cy="50" r="10" stroke="black" stroke-width="2" fill="none" style="display: none;"/>
+                    
+                    <!-- 2. Cuerpo -->
+                    <line id="body" x1="120" y1="60" x2="120" y2="120" stroke="black" stroke-width="2" style="display: none;"/>
+                    
+                    <!-- 3. Brazo izquierdo -->
+                    <line id="leftArm" x1="120" y1="80" x2="100" y2="100" stroke="black" stroke-width="2" style="display: none;"/>
+                    
+                    <!-- 4. Brazo derecho -->
+                    <line id="rightArm" x1="120" y1="80" x2="140" y2="100" stroke="black" stroke-width="2" style="display: none;"/>
+                    
+                    <!-- 5. Pierna izquierda -->
+                    <line id="leftLeg" x1="120" y1="120" x2="100" y2="140" stroke="black" stroke-width="2" style="display: none;"/>
+                    
+                    <!-- 6. Pierna derecha -->
+                    <line id="rightLeg" x1="120" y1="120" x2="140" y2="140" stroke="black" stroke-width="2" style="display: none;"/>
+                </svg>
+            </div>
+
+            <div class="word-display">
+                <div id="wordContainer" class="word-letters"></div>
+            </div>
+        </div>
+
+        <div id="messageContainer"></div>
+
+        <div class="keyboard" id="keyboard"></div>
+
+        <div class="buttons">
+            <button class="btn btn-primary" onclick="newGame()">🎲 Nueva Palabra</button>
+            <button class="btn btn-success" onclick="resetStats()">🔄 Reiniciar Estadísticas</button>
+        </div>
+    </div>
+
+    <div id="gameOverModal" class="game-over">
+        <div class="game-over-content">
+            <h2 id="gameOverTitle"></h2>
+            <p id="gameOverMessage"></p>
+            <button class="btn btn-primary" onclick="closeGameOver()">Continuar</button>
+        </div>
+    </div>
+
+    <script>
+        // Lista de palabras de HTML y programación básica en español
+        const palabras = [
+           'GATO','PERRO','PEZ','OSO','RANA','VACA','LOBO','AVE','RATA','LEON', 
+           'PAN','LECHE','HUEVO','QUESO','PAPA','ARROZ','MIEL','PIZZA','SOPA','CARNE', 
+           'CASA','PARQUE','PLAYA','ESCUELA','TIENDA','PLAZA','CIUDAD','CAMPO','RIO','CALLE', 
+           'MESA','SILLA','LIBRO','FLOR','LUZ','CAMA','BOLSO','TAZA','ZAPATO','PUERTA', 
+           'ARBOL','AUTO','BICICLETA','RELOJ','PUENTE','CAMION','VENTANA','SOMBRA','ESPEJO','GAFAS', 
+           'SANDIA','BANANA','MANZANA','ZANAHORIA','FRUTILLA','PERA','CONEJO','PALTA','JUGO','HELADO'
+    ]
+        // Variables del juego
+        let palabraActual = '';
+        let letrasAdivinadas = [];
+        let letrasIncorrectas = [];
+        let errores = 0;
+        let ganancias = parseInt(localStorage.getItem('wins')) || 0;
+        let perdidas = parseInt(localStorage.getItem('losses')) || 0;
+        let juegoTerminado = false;
+
+        // Partes del ahorcado en orden
+        const partesAhorcado = ['head', 'body', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
+
+        // Inicializar el juego
+        function initGame() {
+            updateStats();
+            createKeyboard();
+            newGame();
+            
+            // Escuchar teclas del teclado físico
+            document.addEventListener('keydown', function(event) {
+                if (juegoTerminado) return;
+                const letra = event.key.toUpperCase();
+                if (letra >= 'A' && letra <= 'Z') {
+                    guessLetter(letra);
+                }
+            });
+        }
+
+        // Crear teclado en pantalla
+        function createKeyboard() {
+            const keyboard = document.getElementById('keyboard');
+            keyboard.innerHTML = '';
+            for (let i = 65; i <= 90; i++) {
+                const letra = String.fromCharCode(i);
+                const key = document.createElement('button');
+                key.className = 'key';
+                key.textContent = letra;
+                key.onclick = () => guessLetter(letra);
+                key.id = 'key-' + letra;
+                keyboard.appendChild(key);
+            }
+        }
+
+        // Comenzar nuevo juego
+        function newGame() {
+            palabraActual = palabras[Math.floor(Math.random() * palabras.length)];
+            letrasAdivinadas = [];
+            letrasIncorrectas = [];
+            errores = 0;
+            juegoTerminado = false;
+
+            // Revelar pistas iniciales (1-2 letras dependiendo de la longitud)
+            const numPistas = palabraActual.length <= 4 ? 1 : 2;
+            const pistasReveladas = new Set();
+            while (pistasReveladas.size < numPistas) {
+                const indiceAleatorio = Math.floor(Math.random() * palabraActual.length);
+                const letra = palabraActual[indiceAleatorio];
+                if (!pistasReveladas.has(letra)) {
+                    pistasReveladas.add(letra);
+                    letrasAdivinadas.push(letra);
+                }
+            }
+
+            // Actualizar interfaz
+            displayWord();
+            updateHangman();
+            updateStats();
+            resetKeyboard();
+            showMessage('');
+        }
+
+        // Mostrar palabra con guiones bajos
+        function displayWord() {
+            const container = document.getElementById('wordContainer');
+            container.innerHTML = '';
+            for (let letra of palabraActual) {
+                const letterBox = document.createElement('div');
+                letterBox.className = 'letter-box';
+                if (letrasAdivinadas.includes(letra)) {
+                    letterBox.textContent = letra;
+                    letterBox.classList.add('revealed');
+                } else {
+                    letterBox.textContent = '';
+                }
+                container.appendChild(letterBox);
+            }
+        }
+
+        // Adivinar letra
+        function guessLetter(letra) {
+            if (juegoTerminado) return;
+            if (letrasAdivinadas.includes(letra) || letrasIncorrectas.includes(letra)) {
+                showMessage('Ya probaste esa letra', 'warning');
+                return;
+            }
+            if (palabraActual.includes(letra)) {
+                letrasAdivinadas.push(letra);
+                updateKey(letra, 'correct');
+                showMessage('¡Bien! La letra está en la palabra', 'success');
+                if (palabraActual.split('').every(l => letrasAdivinadas.includes(l))) {
+                    gameWon();
+                }
+            } else {
+                letrasIncorrectas.push(letra);
+                errores++;
+                updateKey(letra, 'incorrect');
+                updateHangman();
+                showMessage(`La letra ${letra} no está en la palabra`, 'error');
+                if (errores >= 6) {
+                    gameLost();
+                }
+            }
+            displayWord();
+            updateStats();
+        }
+
+        // Actualizar apariencia de tecla
+        function updateKey(letra, tipo) {
+            const key = document.getElementById('key-' + letra);
+            if (key) key.classList.add('used', tipo);
+        }
+
+        // Resetear teclado
+        function resetKeyboard() {
+            const keys = document.querySelectorAll('.key');
+            keys.forEach(key => key.className = 'key');
+        }
+
+        // Actualizar dibujo del ahorcado
+        function updateHangman() {
+            partesAhorcado.forEach(parte => {
+                const el = document.getElementById(parte);
+                if (el) el.style.display = 'none';
+            });
+            for (let i = 0; i < errores; i++) {
+                if (i < partesAhorcado.length) {
+                    const el = document.getElementById(partesAhorcado[i]);
+                    if (el) el.style.display = 'block';
+                }
+            }
+        }
+
+        // Actualizar estadísticas
+        function updateStats() {
+            document.getElementById('errorCount').textContent = errores;
+            document.getElementById('winsCount').textContent = ganancias;
+            document.getElementById('lossesCount').textContent = perdidas;
+        }
+
+        // Mostrar mensaje
+        function showMessage(mensaje, tipo = '') {
+            const container = document.getElementById('messageContainer');
+            if (mensaje) {
+                container.innerHTML = `<div class="message ${tipo}">${mensaje}</div>`;
+                setTimeout(() => { container.innerHTML = ''; }, 3000);
+            } else {
+                container.innerHTML = '';
+            }
+        }
+
+        // Juego ganado
+        function gameWon() {
+            juegoTerminado = true;
+            ganancias++;
+            localStorage.setItem('wins', ganancias);
+            showGameOver('¡Felicidades!', `Has adivinado la palabra: ${palabraActual}`, 'win');
+        }
+
+        // Juego perdido
+        function gameLost() {
+            juegoTerminado = true;
+            perdidas++;
+            localStorage.setItem('losses', perdidas);
+            letrasAdivinadas = palabraActual.split('');
+            displayWord();
+            showGameOver('Fin del Juego', `La palabra era: ${palabraActual}`, 'lose');
+        }
+
+        // Mostrar modal de fin de juego
+        function showGameOver(titulo, mensaje, tipo) {
+            const modal = document.getElementById('gameOverModal');
+            const title = document.getElementById('gameOverTitle');
+            const message = document.getElementById('gameOverMessage');
+            title.textContent = titulo;
+            message.textContent = mensaje;
+            modal.className = `game-over ${tipo}`;
+            modal.style.display = 'flex';
+        }
+
+        // Cerrar modal de fin de juego
+        function closeGameOver() {
+            document.getElementById('gameOverModal').style.display = 'none';
+        }
+
+        // Resetear estadísticas
+        function resetStats() {
+            ganancias = 0;
+            perdidas = 0;
+            localStorage.removeItem('wins');
+            localStorage.removeItem('losses');
+            updateStats();
+            showMessage('Estadísticas reiniciadas', 'success');
+        }
+
+        // Inicializar cuando la página cargue
+        window.onload = initGame;
+    </script>
+</body>
+</html>
